@@ -5,7 +5,8 @@
 .welcome-shell .main-content {
   display:flex;
   flex-direction:column;
-  min-block-size:calc(100svh - var(--header-size));
+  min-block-size:calc(100vh - var(--header-size));
+  min-block-size:calc(100dvh - var(--header-size));
   padding:clamp(26px,5.4vh,70px) max(20px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
   background:
     radial-gradient(ellipse at 77% 38%,var(--paper),transparent 56%),

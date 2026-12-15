@@ -280,6 +280,8 @@ body {background:var(--bg)}
 .app-shell[data-role="admin"] {--role-tint:#e6ece6;--role-ink:#37564c;--role-edge:#78958a;--role-surface:#f1f3ee}
 .app-shell .profile-avatar {background:var(--role-tint);border-color:var(--border);color:var(--role-ink)}
 .app-shell .topbar {padding-top:env(safe-area-inset-top);background:var(--paper)}
+.app-shell.intro-shell .topbar {background:var(--bg)}
+:root:fullscreen::backdrop {background:var(--bg)}
 .teacher-dashboard .teacher-overview {
   background:linear-gradient(120deg,var(--paper) 48%,var(--role-tint));
   border-inline-start:4px solid var(--role-edge);
@@ -375,7 +377,7 @@ body {background:var(--bg)}
   .app-shell {--header-size:calc(62px + env(safe-area-inset-top))}
   .modal-backdrop:has(>.mobile-menu) {align-items:start;padding-top:calc(70px + env(safe-area-inset-top))}
   .mobile-menu {max-height:calc(100dvh - 78px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
-  .app-shell .topbar {height:var(--header-size);padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+  .app-shell .topbar {height:var(--header-size);background:var(--bg);padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
   .topbar-title,.topbar-title .brand>div {min-width:0}
   .topbar-title .brand strong {overflow:hidden;text-overflow:ellipsis}
   .topbar-actions {flex:none}
