@@ -21,17 +21,17 @@ export function useAppInstall() {
   const [prompt,setPrompt]=useState<InstallPrompt>()
   const [guide,setGuide]=useState(false)
   useEffect(()=>{
-    const display=matchMedia('(display-mode: standalone)')
-    const update=()=>setInstalled(installedApp())
+    const displays=[matchMedia('(display-mode: standalone)'),matchMedia('(display-mode: fullscreen)')]
+    const update=()=>{if(!document.fullscreenElement)setInstalled(installedApp())}
     const capture=(event:Event)=>{event.preventDefault();setPrompt(event as InstallPrompt)}
     const complete=()=>{setInstalled(true);setGuide(false);setPrompt(undefined)}
     window.addEventListener('beforeinstallprompt',capture)
     window.addEventListener('appinstalled',complete)
-    display.addEventListener('change',update)
+    displays.forEach(display=>display.addEventListener('change',update))
     return ()=>{
       window.removeEventListener('beforeinstallprompt',capture)
       window.removeEventListener('appinstalled',complete)
-      display.removeEventListener('change',update)
+      displays.forEach(display=>display.removeEventListener('change',update))
     }
   },[])
   function openInstall() {

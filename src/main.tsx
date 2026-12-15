@@ -1,5 +1,6 @@
 import { SchoolLibrary } from './school-library'
 import { InstallGuide, useAppInstall } from './app-install'
+import { FullscreenButton } from './fullscreen-button'
 import { brandIconUrl, defaultPalette, paletteKeys, paletteVariables, type Appearance, type GeneratedIcon, type Palette } from './appearance'
 import { protectAppText } from './app-interactions'
 import { activeNotices, NotificationList, useNoticeTime } from './notifications'
@@ -510,6 +511,7 @@ function App() {
             <strong className="workspace-section-title">{label}</strong>
           </>:workspaceVisible?<><div className="mobile-brand"><Brand small/></div><div className="breadcrumbs"><span><Home size={15}/>{t('مساحة العمل','Workspace')}</span><i>/</i><strong>{page==='home'&&teacher?t('لوحة المحفّظ','Teacher dashboard'):label}</strong></div></>:<Brand/>}</div>
           <div className="topbar-actions">
+            <FullscreenButton onError={message=>tell(message,true)}/>
             <button className="icon-button refresh-app" type="button" title={t('تحديث التطبيق','Refresh app')}
               aria-label={refreshing?t('جارٍ جلب التحديث','Fetching update'):t('تحديث التطبيق','Refresh app')}
               aria-busy={refreshing} disabled={refreshing} onClick={()=>void reloadApplication()}><RefreshCw size={18}/></button>
