@@ -1,3 +1,4 @@
+import { QuranPlanSettings } from './quran-controls'
 import { AdminPointsReview } from './admin-points-review'
 import { SchoolLibrary } from './school-library'
 import { AdminAppearance } from './admin-appearance'
@@ -347,7 +348,7 @@ export function Admin({liveRecords,online}:{liveRecords:RecordStreamStatus;onlin
           items={data.notices.filter(notice=>notice.kind==='announcement')}
           render={notice=><AnnouncementRow key={notice.id} notice={notice} busy={busy} withdraw={()=>void submit('announcement-withdraw',{id:notice.id})}/>}/>}
         {tab==='appearance'&&<AdminAppearance busy={busy} save={submit}/>}
-        {tab==='settings'&&<PolicySettings busy={busy} save={submit}/>}
+        {tab==='settings'&&<><PolicySettings busy={busy} save={submit}/><QuranPlanSettings/></>}
         {tab==='audit'&&<AdminList key={query} empty={t('لا توجد عمليات مسجلة','No audit entries')} filtered={Boolean(search)}
           items={data.audit.filter(entry=>includes(entry.actor,entry.action))}
           render={(entry,index)=><div className="entity-row" key={entry.time+':'+index}>

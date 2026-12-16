@@ -12,8 +12,6 @@ import { ArrowDownToLine, Bell, CalendarDays, Check, ChevronDown, CircleAlert, C
 import { callState, idFor, type Daily, type Notice, type ReminderField, type Student, type View } from './domain'
 import { Context, Brand, Empty, Modal, RoleName, type Page, type Tr, type WizardMode } from './ui'
 import { Dashboard, StudentHome } from './dashboard'
-import { EntryWizard } from './wizard'
-import { Assistant } from './assistant'
 import { Records } from './records'
 import { Leaves, More, Store } from './features'
 import { ChatPage } from './chat'
@@ -41,6 +39,8 @@ const emptyData:View = {
 }
 const PhoneSignIn = lazy(()=>import('./phone').then(m=>({default:m.PhoneSignIn})))
 const Admin = lazy(()=>import('./admin').then(m=>({default:m.Admin})))
+const EntryWizard = lazy(()=>import('./wizard').then(m=>({default:m.EntryWizard})))
+const Assistant = lazy(()=>import('./assistant').then(m=>({default:m.Assistant})))
 const Assessments = lazy(()=>import('./assessments').then(m=>({default:m.Assessments})))
 const PublicAssessmentCertificate = lazy(()=>import('./assessment-certificate').then(m=>({default:m.PublicAssessmentCertificate})))
 class WorkspaceError extends Error {
@@ -546,7 +546,7 @@ function App() {
             catch(error){tell((error as Error).message,true)}
             finally{setRegistering(false)}
           }}/>:data.user?.status==='pending'||data.user?.status==='disabled'?<div className="panel"><Empty title={data.user.status==='pending'?t('طلبك بانتظار الاعتماد','Registration is pending') : t('الحساب موقوف','Account suspended')} body={t('تواصل مع إدارة الحلقات للاستفسار.','Contact the circle administration for details.')} action={<button className="btn btn-outline" onClick={()=>void exit()}>{t('تسجيل الخروج','Sign out')}</button>}/></div>:!show?<Welcome signIn={openPhone} install={canInstall?openInstall:undefined}/>:
-          <div className={'screen'+(assistantOpen?' assistant-screen':'')+(chatOpen?' chat-screen':'')} key={screenKey+role}>{assistantOpen?<Assistant initialCircle={teacherCircle||data.circles[0]?.id}/>:isLearner&&(page==='achievements'||page==='records')?<Records/>:page==='library'?<SchoolLibrary/>:page==='chat'?<ChatPage showPermissions={token?()=>setPermissions(true):undefined}/>:page==='more'?<More showPermissions={()=>setPermissions(true)} changeLanguage={changeLanguage} install={canInstall?openInstall:undefined} currentRole={role} switchRole={r=>{setRole(r);go('home')}}/>:page==='store'&&student?<Store/>:page==='lessons'?<LessonCenter/>:page==='exams'?<Suspense fallback={<Starting/>}><Assessments/></Suspense>:page==='leaves'?<Leaves/>:teacher?<Dashboard rosterOnly={rosterPage} circleId={teacherCircle} selectCircle={setTeacherCircle}/>:<StudentHome/>}</div>}
+          <div className={'screen'+(assistantOpen?' assistant-screen':'')+(chatOpen?' chat-screen':'')} key={screenKey+role}>{assistantOpen?<Suspense fallback={<Starting/>}><Assistant initialCircle={teacherCircle||data.circles[0]?.id}/></Suspense>:isLearner&&(page==='achievements'||page==='records')?<Records/>:page==='library'?<SchoolLibrary/>:page==='chat'?<ChatPage showPermissions={token?()=>setPermissions(true):undefined}/>:page==='more'?<More showPermissions={()=>setPermissions(true)} changeLanguage={changeLanguage} install={canInstall?openInstall:undefined} currentRole={role} switchRole={r=>{setRole(r);go('home')}}/>:page==='store'&&student?<Store/>:page==='lessons'?<LessonCenter/>:page==='exams'?<Suspense fallback={<Starting/>}><Assessments/></Suspense>:page==='leaves'?<Leaves/>:teacher?<Dashboard rosterOnly={rosterPage} circleId={teacherCircle} selectCircle={setTeacherCircle}/>:<StudentHome/>}</div>}
         </main>
       </div>
       {teacherNavigation&&<nav className="teacher-bottom-nav" aria-label={t('قائمة المحفّظ السفلية','Teacher bottom navigation')}>
@@ -561,7 +561,7 @@ function App() {
     </div>
     {guide&&<InstallGuide close={closeInstall}/>}
     {permissions&&show&&token&&<DevicePermissions token={token} close={()=>setPermissions(false)}/>}
-    {wizard&&teacher&&(workspaceVisible||adminPage&&adminAccess)&&<EntryWizard {...wizard} close={()=>setWizard(undefined)}/>}
+    {wizard&&teacher&&(workspaceVisible||adminPage&&adminAccess)&&<Suspense fallback={<Starting/>}><EntryWizard {...wizard} close={()=>setWizard(undefined)}/></Suspense>}
     {phone&&!token&&<Suspense fallback={null}><PhoneSignIn {...phoneProps} close={()=>changePhone(false)}/></Suspense>}
     {toast&&<div className={'toast '+(toast.error?'toast-error':'')} role={toast.error?'alert':'status'}>{toast.error?<CircleAlert size={19}/>:<Check size={19}/>}<span>{toast.text}</span><button className="icon-button mini" onClick={()=>setToast(undefined)} aria-label={t('إغلاق','Close')}><X size={16}/></button></div>}
   </Context.Provider>

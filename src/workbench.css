@@ -697,3 +697,11 @@ html[data-custom-appearance] .notification-trigger i {background:var(--gold)}
   .contact-card-circles {grid-column:1;grid-row:2}
   .messenger-contact>.btn {grid-column:2;grid-row:1/span 2;align-self:center}
 }
+
+.quran-suggestion { align-items:flex-start }
+.quran-suggestion p { margin:0; color:var(--muted); font-size:.82rem }
+.quran-suggestion details { margin-inline-start:auto; max-width:15rem }
+.quran-suggestion summary { cursor:pointer; list-style:none; display:flex; align-items:center; justify-content:flex-end; min-width:32px; min-height:28px }
+.quran-suggestion small { display:block; line-height:1.5 }
+.quran-plan details > summary, .entry-dialog details > summary { cursor:pointer }
+.quran-plan { max-width:48rem }
