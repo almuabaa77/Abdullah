@@ -1,3 +1,6 @@
+import { validatePlan } from '../src/quran/plan'
+import { QuranSuggestionService } from '../src/quran/suggestion'
+import { quranLayout } from '../src/quran/layout'
 import { approveLegacyPoints } from './legacy-points'
 import { removeSchoolEntry } from './admin-removal'
 import { applyAssessmentAction, assessmentNoticeAllowed, evaluateAssessmentEligibility, projectAssessments, publicAssessmentCertificate } from './assessment-workflow'
@@ -13,7 +16,7 @@ import { announcementVisible } from './announcements'
 import { scheduleAssessment } from './assessment'
 import { asciiDigits, groupAccountsByPhone, normalizeMobile } from '../src/phone-number'
 import { enrollmentNameKey, threePartName } from '../src/enrollment'
-import { announcementAudiences, announcementSources, communicationKeys, defaultCommunication, examDateFor, balanceFor, callPeer, callState, circleMeets, circlePeriods, dateKey, emptyDaily, idFor, needsRecordReminder, nextCircleDate, noticeExpiresAt, pointsFor, resolveAttendance, recordReminderMessage, reminderCooldown, reminderFields, validateSegments, type Attendance, type Chat, type ChatCall, type ChildRequest, type Daily, type Communication, type Exam, type Notice, type Role, type State, type Student, type StudentDetails, type User, type View } from '../src/domain'
+import { announcementAudiences, announcementSources, communicationKeys, defaultCommunication, examDateFor, balanceFor, effectiveAttendanceRecord, callPeer, callState, circleMeets, circlePeriods, dateKey, emptyDaily, idFor, needsRecordReminder, nextCircleDate, noticeExpiresAt, pointsFor, resolveAttendance, recordReminderMessage, reminderCooldown, reminderFields, validateSegments, type Attendance, type Chat, type ChatCall, type ChildRequest, type Daily, type Communication, type Exam, type Notice, type Role, type State, type Student, type StudentDetails, type User, type View } from '../src/domain'
 import { createState } from './seed'
 import { accountFingerprint, hasSharedPhone, removeDuplicateAccount, retainedAccount } from './account-phones'
 import { memorizationChanged, recordChanges, reviewChanged } from './record-changes'
@@ -97,7 +100,7 @@ function enrollStudent(state:State,account:User,circleId:string,details?:Student
   if(existing&&!existing.active)throw new ApiError('سجل الطالب موقوف. فعّله من قسم الطلاب أولًا.',409)
   if(existing&&state.users.some(user=>user.id!==account.id&&user.studentId===existing.id))throw duplicatePhoneError()
   if(existing)Object.assign(existing,details,{circleId})
-  else if(details)state.students.push({...details,id:idFor(),name:account.name,phone,circleId,color:state.students.length%5,startingPoints:0,active:true})
+  else if(details)state.students.push({...details,id:idFor(),name:account.name,phone,circleId,color:state.students.length%5,startingPoints:0,active:true,quranNewStudent:true})
   else throw new ApiError('هذا الطلب قديم. أضف سجل الطالب وبياناته باستخدام رقم جوال الحساب أولًا.',409)
   account.studentId=existing?.id ?? state.students.at(-1)!.id
   delete account.studentDetails
@@ -162,7 +165,8 @@ function project(state: State, user: User | null, revision: number, phoneEnabled
   const ids = new Set(students.map(s => s.id))
   const publicStudent = (s: Student) => {
     if(user.role==='admin'||user.studentId===s.id)return s
-    const {phone,address,guardianPhone,age,schoolStage,...roster}=s
+    const {phone,address,guardianPhone,age,schoolStage,quranPlan,...roster}=s
+    if(user.role==='teacher')return {...roster,quranPlan}
     return roster
   }
   const assignedCircles=new Set(state.circles.filter(circle=>circle.teacherId===user.id).map(circle=>circle.id))
@@ -180,11 +184,11 @@ function project(state: State, user: User | null, revision: number, phoneEnabled
   const participants = new Set(chats.flatMap(chat=>[...(chat.group?state.users.filter(account=>chatAccess(state,chat,account)).map(account=>account.id):chat.members),...groupMessages(chat,user).map(message=>message.from)]))
   const isAdmin = user.role === 'admin'
   return {
-    user, revision, phoneEnabled, appearance:state.appearance, lessons:projectLessons(state,user,Date.now(),encrypted),lessonTeacherScheduling:state.lessonTeacherScheduling,
+    user, revision, phoneEnabled, quranPlan:isStaff(user)?state.quranPlan:undefined, appearance:state.appearance, lessons:projectLessons(state,user,Date.now(),encrypted),lessonTeacherScheduling:state.lessonTeacherScheduling,
     lessonHealth:{rtcConfigured,encryptedMode:encrypted,...(isAdmin?state.lessonHealth:undefined),pendingRestrictions:isAdmin?state.lessonRestrictions?.length:undefined},chatContacts:contacts, chatInvitations:invitations, sample: state.sample, legacyArchive:isAdmin?state.legacyArchive:undefined, legacyPointReviews:isAdmin?state.legacyPointReviews:undefined, materials:state.materials, date: dateKey(), students: students.map(publicStudent),
     users: isAdmin ? state.users : state.users.filter(u => participants.has(u.id)).map(u => ({ id: u.id, name: u.name, role: u.role, status: u.status })),
     circles: state.circles.filter(c => isAdmin || c.teacherId === user.id || students.some(s => s.circleId === c.id)),
-    daily: state.daily.filter(d => ids.has(d.studentId)), closed: state.closed.filter(key => isAdmin || state.circles.some(c => c.id === key.split('/')[0] && c.teacherId === user.id)),
+    daily: state.daily.filter(d => ids.has(d.studentId)).map(effectiveAttendanceRecord), closed: state.closed.filter(key => isAdmin || state.circles.some(c => c.id === key.split('/')[0] && c.teacherId === user.id)),
     circleEnrollments:user.role==='teacher'?state.users.flatMap(account=>account.role==='student'&&account.status==='pending'
       &&!account.duplicateOf&&account.enrollmentCircleId&&assignedCircles.has(account.enrollmentCircleId)
       ?[{id:account.id,name:account.name,circleId:account.enrollmentCircleId}]:[]):undefined,
@@ -307,6 +311,45 @@ function apply(state: State, identity: Identity, user: User | null, action: stri
     return true
   }
   switch (action) {
+    case 'quran-plan': {
+      staff()
+      const target=choice(p.scope,['school','circle','student'] as const)
+      if(target==='student') {
+        const learner=student()
+        const plan=validatePlan(p.plan,true)
+        learner.quranPlan={...plan,deferred:learner.quranPlan?.deferred}
+      } else if(target==='circle') {
+        const circle=state.circles.find(item=>item.id===p.circleId)
+        if(!circle||u.role!=='admin'&&circle.teacherId!==u.id) return deny()
+        circle.quranPlan=validatePlan(p.plan)
+      } else {
+        admin()
+        state.quranPlan=validatePlan(p.plan)
+      }
+      break
+    }
+    case 'quran-defer': {
+      staff()
+      const learner=student(), circle=circleOf(learner), today=dateKey(), until=validDate(p.until)
+      const end=new Date(today+'T12:00:00Z')
+      end.setUTCDate(end.getUTCDate()+365)
+      if(until<=today||until>end.toISOString().slice(0,10))throw new ApiError('اختر موعدًا لإعادة الاقتراح خلال السنة القادمة')
+      const segments=validateSegments(p.segments)
+      if(!segments.length)throw new ApiError('اختر مقطعًا ناقصًا للتأجيل')
+      const service=new QuranSuggestionService({studentId:learner.id,date:today,records:state.daily,circle,schoolPlan:state.quranPlan,
+        studentPlan:learner.quranPlan,established:learner.quranNewStudent!==true})
+      const gaps=new Set(quranLayout.indices(service.detectMissingSegments(learner.id)))
+      if([...quranLayout.indices(segments)].some(index=>!gaps.has(index)))throw new ApiError('حُدّثت المقاطع الناقصة. أعد فتح المسار لتحديد المقطع.',409)
+      const byDate=new Map<string,Set<number>>()
+      for(const item of learner.quranPlan?.deferred??[])if(item.until>today) {
+        byDate.set(item.until,new Set([...(byDate.get(item.until)??[]),...quranLayout.indices(item.segments)]))
+      }
+      byDate.set(until,new Set([...(byDate.get(until)??[]),...quranLayout.indices(segments)]))
+      learner.quranPlan={...learner.quranPlan,deferred:[...byDate].map(([date,indices])=>({
+        until:date,segments:quranLayout.ranges([...indices].sort((a,b)=>a-b))
+      }))}
+      break
+    }
     case 'daily': {
       staff()
       const s = u.role==='admin' ? visible.find(item=>item.id===p.studentId) : student()
@@ -753,7 +796,7 @@ function apply(state: State, identity: Identity, user: User | null, action: stri
       const meetingTime=p.meetingTime===undefined?previous?.meetingTime:p.meetingTime===''?undefined:required(p.meetingTime,6)
       if(meetingTime&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(meetingTime))throw new ApiError('أدخل وقتًا صالحًا بتوقيت الرياض')
       const circle = { id, name:required(p.name),teacherId,days,holidays:Array.isArray(p.holidays) ? [...new Set(p.holidays.map(validDate))] : [],period,meetingTime,autoExam:previous?.autoExam }
-      if (idx < 0) state.circles.push(circle); else state.circles[idx] = circle
+      if (idx < 0) state.circles.push(circle); else state.circles[idx] = {...circle,quranPlan:previous.quranPlan}
       const group = state.chats.find(c => c.circleId === circle.id&&!c.group)
       if (group) {group.title=circle.name;group.members=[teacherId]}
       break
@@ -785,7 +828,7 @@ function apply(state: State, identity: Identity, user: User | null, action: stri
       if(old&&(phone??null)!==normalizeMobile(old.phone ?? '')&&state.users.some(user=>user.studentId===id))throw new ApiError('رقم الطالب مرتبط بحساب. يُحدّث بعد التحقق من الرقم الجديد.')
       const next: Student = { ...learnerDetails(p,old),id, name:old&&p.name===old.name?old.name:enrollmentName(p.name), latin:clean(p.latin ?? old?.latin,90) || undefined, phone,circleId,
         color:old?.color ?? state.students.length % 5, startingPoints:old?.startingPoints ?? 0,active:p.active !== false }
-      if (old) Object.assign(old,next); else state.students.push(next)
+      if (old) Object.assign(old,next); else state.students.push({...next,quranNewStudent:true})
       if(account?.status==='active')account.studentId=id
       if(account?.status==='pending')account.enrollmentCircleId=circleId
       syncCircleStudents(state)

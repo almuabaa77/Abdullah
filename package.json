@@ -9,6 +9,7 @@
     "build": "vite build && node scripts/build-worker.mjs",
     "start": "node start.cjs",
     "package:hostinger": "npm run build && node scripts/package-hostinger.mjs",
+    "test:quran": "node scripts/test-lessons.mjs tests/quran-engine.test.ts",
     "test:lessons": "node scripts/test-lessons.mjs",
     "test:assessments": "node scripts/test-lessons.mjs tests/assessments.test.ts",
     "migration:base44": "node scripts/base44-migration.mjs",

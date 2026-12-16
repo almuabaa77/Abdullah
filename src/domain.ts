@@ -1,3 +1,4 @@
+import type { QuranPlanPatch, StudentQuranPlan } from './quran/plan'
 import type { AssessmentDashboard, AssessmentState } from './assessment-model'
 import type { Appearance } from './appearance'
 import type { Lesson, LessonHealth, LessonNotice, LessonRestriction, LessonSeries, LessonView } from './lessons'
@@ -12,9 +13,9 @@ export type User = { id: string; name: string; phone?: string; role: Role; statu
 export type AutoExam = { threshold:number; leadDays:number; time:string; place:string }
 export const circlePeriods = ['fajr','dhuhr','asr','maghrib','isha'] as const
 export type CirclePeriod = typeof circlePeriods[number]
-export type Circle = { id: string; name: string; teacherId: string; days: number[]; holidays: string[]; period?:CirclePeriod; meetingTime?:string; autoExam?:AutoExam }
+export type Circle = { id: string; name: string; teacherId: string; days: number[]; holidays: string[]; period?:CirclePeriod; meetingTime?:string; autoExam?:AutoExam; quranPlan?:QuranPlanPatch }
 export type CircleOption = Pick<Circle,'id'|'name'|'period'|'meetingTime'>
-export type Student = StudentDetails & { id: string; name: string; latin?: string; circleId: string; phone?: string; color: number; startingPoints: number; active: boolean }
+export type Student = StudentDetails & { id: string; name: string; latin?: string; circleId: string; phone?: string; color: number; startingPoints: number; active: boolean; quranPlan?:StudentQuranPlan; quranNewStudent?:true }
 export type Daily = {
   studentId: string; date: DateKey; memorization: Segment[]; review: Segment[]
   memorizationStatus: Result; reviewStatus: Result; nextMemorization: Segment[]; nextReview: Segment[]
@@ -70,6 +71,7 @@ export type LegacyArchive = {
 export type LegacyPointReview = {studentId:string;stored:number;ledger:number;movements:number;decision?:{credit:number;reason:string;time:string;actor:string}}
 export type LibraryMaterial = { id:string;title:string;description:string;category:string;file?:string;url?:string }
 export type State = {
+  quranPlan?:QuranPlanPatch;
   legacyPointReviews?:LegacyPointReview[]; materials?:LibraryMaterial[];
   legacyArchive?:LegacyArchive;
   assessments?:AssessmentState;
@@ -138,14 +140,20 @@ export function nextCircleDate(date: string, circle?: Circle) {
 }
 export const circleMeets = (date: string, circle?: Circle) => (!circle || (circle.days.includes(new Date(date + 'T12:00:00Z').getUTCDay()) && !circle.holidays.includes(date)))
 export function validateSegments(input: unknown) {
-  if (!Array.isArray(input) || input.length > 114) throw new Error('تحقق من المقاطع المدخلة')
+  if (!Array.isArray(input) || input.length > 6236) throw new Error('تحقق من المقاطع المدخلة')
   const segments: Segment[] = []
+  const seen = new Map<number,Set<number>>()
   for (const raw of input) {
     const surah = Number(raw?.surah)
     const from = Number(raw?.from)
     const to = Number(raw?.to)
     if (![surah, from, to].every(Number.isInteger) || !surahs[surah - 1] || from < 1 || to < from || to > surahs[surah - 1].count) throw new Error('تحقق من السورة وأرقام الآيات')
-    if (segments.some(x => x.surah === surah && from <= x.to && to >= x.from)) throw new Error('تتداخل بعض الآيات في المقاطع المدخلة')
+    const verses = seen.get(surah) ?? new Set<number>()
+    for(let verse=from;verse<=to;verse++) {
+      if(verses.has(verse)) throw new Error('تتداخل بعض الآيات في المقاطع المدخلة')
+      verses.add(verse)
+    }
+    seen.set(surah,verses)
     segments.push({ surah, from, to })
   }
   return segments
@@ -159,21 +167,6 @@ export function expandRange(start: Segment, end: Segment, descending: boolean) {
     if (i === end.surah) break
   }
   return validateSegments(result)
-}
-export function suggestNext(segments: Segment[]) {
-  const last = segments.at(-1)
-  if (!last) return []
-  const direction = segments.length > 1 && segments[0].surah > last.surah ? -1 : 1
-  let surah = last.surah
-  let from = last.to + 1
-  if (from > surahs[surah - 1].count) { surah += direction; from = 1 }
-  if (!surahs[surah - 1]) return []
-  const remaining = Math.min(Math.max(verseCount(segments), 1), 10)
-  const end = Math.min(surahs[surah - 1].count, from + remaining - 1)
-  const result = [{ surah, from, to: end }]
-  const extra = remaining - (end - from + 1)
-  if (extra && surahs[surah + direction - 1]) result.push({ surah: surah + direction, from: 1, to: Math.min(extra, surahs[surah + direction - 1].count) })
-  return result
 }
 export function emptyDaily(studentId: string, date: string, circle?: Circle): Daily {
   return { studentId, date, memorization: [], review: [], nextMemorization: [], nextReview: [],
@@ -213,6 +206,11 @@ export function hasRecitation(record:Daily) {
   return Boolean(record.memorization.length&&record.memorizationStatus!=='none'||record.review.length&&record.reviewStatus!=='none')
 }
 export function resolveAttendance(previous:Daily,next:Daily,explicit:Attendance|undefined,closed:boolean,confirmDefault=false) {
+  if(hasRecitation(next)) {
+    if(explicit==='present')return {attendance:'present' as const,attendanceSource:'manual' as const}
+    if(previous.attendance==='present')return {attendance:previous.attendance,attendanceSource:previous.attendanceSource}
+    return {attendance:'present' as const,attendanceSource:'automatic' as const}
+  }
   if(explicit&&explicit!=='pending')return {attendance:explicit,attendanceSource:'manual' as const}
   const manual=previous.attendanceSource==='manual'||!previous.attendanceSource&&
     (previous.attendance==='leave'||previous.attendance==='excused'||previous.attendance==='present'&&!hasRecitation(previous)||previous.attendance==='absent'&&hasRecitation(previous))
@@ -224,6 +222,11 @@ export function resolveAttendance(previous:Daily,next:Daily,explicit:Attendance|
   const finalized=closed||confirmDefault
   return {attendance:recited?'present' as const:finalized?'absent' as const:'pending' as const,
     attendanceSource:recited||finalized?'automatic' as const:undefined}
+}
+
+export function effectiveAttendanceRecord(record:Daily):Daily {
+  return record.attendance!=='present'&&hasRecitation(record)
+    ? {...record,attendance:'present',attendanceSource:'automatic'} : record
 }
 
 export function sameSegments(a: Segment[], b: Segment[]) {
